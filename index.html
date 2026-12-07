@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>IMMUNO LAB v4.0 — 고정밀 면역학 시뮬레이터</title>
+<style>
+  :root {
+    --bg-dark: #060b14;
+    --bg-panel: #0d1626;
+    --bg-card: #121f36;
+    --border: #1e3356;
+    --cyan: #00e5ff;
+    --teal: #00bfa5;
+    --purple: #b388ff;
+    --orange: #ff9100;
+    --red: #ff5252;
+    --green: #69f0ae;
+    --gold: #ffd740;
+    --text-main: #e6f0ff;
+    --text-dim: #8ba3c7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  body { background: var(--bg-dark); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  header {
+    background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; z-index: 10;
+  }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.02rem; color: var(--cyan); }
+  .badge { font-size: 0.7rem; background: rgba(0,229,255,0.12); border: 1px solid var(--cyan); color: var(--cyan); padding: 2px 6px; border-radius: 4px; }
+  .controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  button {
+    background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
+    padding: 5px 9px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: 0.15s;
+  }
+  button:hover { border-color: var(--cyan); background: #182a47; }
+  button.primary { background: rgba(0,229,255,0.15); border-color: var(--cyan); color: var(--cyan); }
+  button.danger { border-color: var(--red); color: var(--red); }
+
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .canvas-wrap { flex: 1; position: relative; background: radial-gradient(circle at 50% 50%, #0b172a 0%, #050911 100%); }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .hud-stats {
+    position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none;
+  }
+  .stat-pill {
+    background: rgba(13,22,38,0.9); border: 1px solid var(--border); backdrop-filter: blur(6px);
+    padding: 5px 9px; border-radius: 6px; font-size: 0.74rem; display: flex; align-items: center; gap: 5px;
+  }
+  .stat-val { font-weight: 800; font-size: 0.84rem; }
+
+  .hud-legend {
+    position: absolute; bottom: 10px; left: 10px; right: 10px;
+    background: rgba(13,22,38,0.88); border: 1px solid var(--border); backdrop-filter: blur(6px);
+    padding: 6px 10px; border-radius: 8px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.71rem; color: var(--text-dim); pointer-events: none;
+  }
+  .leg-item { display: flex; align-items: center; gap: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  aside {
+    width: 365px; background: var(--bg-panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 10px; gap: 9px;
+  }
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
+  .card h3 { font-size: 0.81rem; color: var(--cyan); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+
+  .step-list { display: flex; flex-direction: column; gap: 4px; font-size: 0.73rem; }
+  .step {
+    padding: 5px 7px; border-radius: 5px; background: rgba(6,11,20,0.6); border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .step.done { border-color: var(--green); color: var(--text-main); background: rgba(105,240,174,0.08); }
+
+  .log-box { max-height: 145px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; }
+  .log-entry { padding: 4px 6px; border-radius: 4px; background: rgba(6,11,20,0.75); border-left: 3px solid var(--cyan); line-height: 1.35; }
+  .log-entry.warn { border-left-color: var(--red); color: #ffb3b3; }
+  .log-entry.mem { border-left-color: var(--gold); color: #fff0b3; }
+
+  .inspector { font-size: 0.75rem; line-height: 1.45; color: var(--text-dim); }
+  .inspector strong { color: var(--text-main); }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.67rem; font-weight: 700; margin-right: 4px; }
+
+  .edu-note { font-size: 0.71rem; line-height: 1.42; color: var(--text-dim); background: rgba(6,11,20,0.55); padding: 7px; border-radius: 6px; border: 1px dashed var(--border); }
+  .edu-note b { color: var(--gold); }
+
+  @media (max-width: 860px) {
+    .main { flex-direction: column; }
+    aside { width: 100%; height: 45%; border-left: none; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span>🧬 IMMUNO LAB</span>
+    <span class="badge">v4.0 교차제시 · 연결인식 · IgM→IgG</span>
+  </div>
+  <div class="controls">
+    <button onclick="sim.spawnPathogen('virus')">🦠 바이러스(Ag-A)</button>
+    <button onclick="sim.spawnPathogen('bacteria')">🧫 세균(Ag-B)</button>
+    <button onclick="sim.spawnPathogen('toxin')">☣️ 외독소(Ag-C)</button>
+    <button onclick="sim.spawnTumor()">🧬 종양변이(Ag-D)</button>
+    <button class="primary" id="waveBtn" onclick="sim.toggleWave()">🌊 자동침입: ON</button>
+    <button onclick="sim.spawnNaiveCells()">➕ 면역세포 보충</button>
+    <button onclick="sim.regrowTissue()">🧫 조직세포 재생</button>
+    <button class="danger" onclick="sim.reset()">🔄 초기화</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="canvas-wrap">
+    <canvas id="simCanvas"></canvas>
+    <div class="hud-stats">
+      <div class="stat-pill">조직세포 <span class="stat-val" id="tissueVal" style="color:var(--green)">4</span></div>
+      <div class="stat-pill">침입 병원체 <span class="stat-val" id="agVal" style="color:var(--red)">0</span></div>
+      <div class="stat-pill">IgM / IgG <span class="stat-val" id="abVal" style="color:var(--cyan)">0 / 0</span></div>
+      <div class="stat-pill">기억세포 <span class="stat-val" id="memVal" style="color:var(--gold)">0</span></div>
+    </div>
+    <div class="hud-legend">
+      <div class="leg-item"><span class="dot" style="background:#ff9100"></span>수지상세포(MHC-I/II)</div>
+      <div class="leg-item"><span class="dot" style="background:#b388ff"></span>보조T(CD4+ Th)</div>
+      <div class="leg-item"><span class="dot" style="background:#00e5ff"></span>B세포/형질세포</div>
+      <div class="leg-item"><span class="dot" style="background:#ff5252"></span>세포독성T(CD8+ CTL)</div>
+      <div class="leg-item"><span class="dot" style="background:#69f0ae"></span>대식세포(MΦ)/NK</div>
+      <div class="leg-item"><span class="dot" style="background:#ffd740"></span>기억세포(Memory)</div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h3>🔬 세포 · 항원 상세 분석기</h3>
+      <div class="inspector" id="inspectorBox">
+        세포나 병원체를 <b>클릭</b>해 MHC 발현 및 수용체 상태를 확인하고, <b>드래그</b>해 상호작용하세요.<br><br>
+        • <b>수지상세포(APC):</b> 항원 포식 후 <b>MHC-II</b>(Th 활성화)와 <b>MHC-I 교차제시</b>(Tc 프라이밍)를 모두 수행합니다.<br>
+        • <b>항체 작용:</b> 바이러스/독소는 <b>중화</b>시키고, 세균은 <b>옵소닌화</b>해 대식세포 탐식을 유도합니다.
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📋 면역학적 핵심 기전 체크리스트</h3>
+      <div class="step-list">
+        <div class="step" id="st1">1. APC 항원 포식 → MHC-II 및 MHC-I 교차제시 성숙</div>
+        <div class="step" id="st2">2. 성숙 APC(MHC-II) ↔ CD4+ Th 활성화 (Signal 1+2)</div>
+        <div class="step" id="st3">3. B세포 항원 내포(MHC-II) + 활성 Th 연결 인식(CD40L)</div>
+        <div class="step" id="st4">4. 1차 IgM 분비 → 클래스 전환(IgG) & 중화/옵소닌화</div>
+        <div class="step" id="st5">5. APC(MHC-I) + IL-2로 CTL 프라이밍 → 감염세포 세포자멸사</div>
+        <div class="step" id="st6">6. NK세포(MHC-I 소실·스트레스 균형) & 기억세포 2차 반응</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📡 실시간 면역 반응 로그</h3>
+      <div class="log-box" id="logBox"></div>
+    </div>
+
+    <div class="card">
+      <h3>⚖️ 실제 면역학 원리 vs 교육용 단순화 모델</h3>
+      <div class="edu-note">
+        <b>[반영된 실제 원리]</b><br>
+        • 바이러스 자체가 아닌 <b>감염된 숙주세포</b>가 MHC-I에 항원 펩타이드를 제시함<br>
+        • B세포(입체 구조 인식)와 Th세포(MHC-II 펩타이드 인식)의 <b>연결 인식(Linked Recognition)</b><br>
+        • 기억 B세포 재활성화 시에도 단백질 항원은 <b>Th세포의 CD40L·사이토카인 도움</b> 필요<br>
+        • 1차 반응 <b>IgM 우선 분비 후 IgG 클래스 전환</b>, 항체의 <b>중화·옵소닌화</b> 구분<br>
+        • CTL에 의한 감염세포 <b>세포자멸사(사멸 제거)</b> 및 NK세포의 <b>MHC-I 억제/활성 균형 판별</b><br><br>
+        <b>[교육용 단순화 모델]</b><br>
+        • 수많은 클론 레퍼토리 대신 4종의 대표 항원군(Ag-A~D)으로 단순화함<br>
+        • 수일~수주가 소요되는 배중심 친화도 성숙 및 사이토카인 농도 구배를 수초 단위로 압축함
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const ANTIGENS = {
+  virus:    { id: 'Ag-A', name: '인플루엔자 바이러스', color: '#ff5252', desc: '바이러스 입자 자체는 MHC가 없으며, 숙주 세포를 감염시켜 숙주 표면에 Ag-A MHC-I 복합체를 발현하게 합니다.' },
+  bacteria: { id: 'Ag-B', name: '황색포도상구균',     color: '#ff9100', desc: '세포외 증식 세균입니다. 항체 결합 시 즉시 파괴되지 않고 옵소닌화(Opsonization)되어 대식세포의 고속 탐식을 유도합니다.' },
+  toxin:    { id: 'Ag-C', name: '파상풍 외독소',       color: '#e040fb', desc: '조직세포를 손상시키는 단백질 독소입니다. IgM 또는 IgG 항체가 결합하면 중화(Neutralization)되어 독성이 차단됩니다.' },
+  tumor:    { id: 'Ag-D', name: '종양 변이 세포',     color: '#00bfa5', desc: '변이 펩타이드(MHC-I)를 발현하거나 정상 MHC-I이 감소(Missing-self)해 CTL 또는 NK세포의 표적이 됩니다.' }
+};
+
+class ImmunoSim {
+  constructor() {
+    this.canvas = document.getElementById('simCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+
+    this.entities = [];
+    this.particles = [];
+    this.floatTexts = [];
+    this.dragging = null;
+    this.selected = null;
+    this.autoWave = true;
+    this.waveTimer = 3;
+    this.steps = { st1:false, st2:false, st3:false, st4:false, st5:false, st6:false };
+
+    this.bindInput();
+    this.reset();
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.canvas.width = rect.width;
+    this.canvas.height = rect.height;
+  }
+
+  log(msg, type = 'normal') {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    div.className = 'log-entry' + (type === 'warn' ? ' warn' : type === 'mem' ? ' mem' : '');
+    div.textContent = msg;
+    box.prepend(div);
+    if (box.children.length > 40) box.removeChild(box.lastChild);
+  }
+
+  addFloatText(x, y, text, color = '#00e5ff') {
+    this.floatTexts.push({ x, y, text, color, life: 1.6 });
+  }
+
+  spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 20 + Math.random() * 65;
+      this.particles.push({ x, y, vx: Math.cos(a)*spd, vy: Math.sin(a)*spd, color, life: 0.7 + Math.random()*0.4, r: 2 + Math.random()*2 });
+    }
+  }
+
+  markStep(id) {
+    if (!this.steps[id]) {
+      this.steps[id] = true;
+      document.getElementById(id).classList.add('done');
+    }
+  }
+
+  reset() {
+    this.entities = [];
+    this.particles = [];
+    this.floatTexts = [];
+    this.waveTimer = 4;
+    Object.keys(this.steps).forEach(k => {
+      this.steps[k] = false;
+      document.getElementById(k).classList.remove('done');
+    });
+    document.getElementById('logBox').innerHTML = '';
+
+    this.regrowTissue(4);
+    this.spawnNaiveCells();
+    this.spawnPathogen('virus');
+    this.spawnPathogen('bacteria');
+    this.log('초기화 완료. 바이러스 자체에는 MHC가 없으며 감염된 숙주세포가 MHC-I을 제시합니다.');
+  }
+
+  regrowTissue(count = 2) {
+    const w = this.canvas.width || 800, h = this.canvas.height || 500;
+    for (let i = 0; i < count; i++) {
+      const x = 110 + Math.random() * (w - 220);
+      const y = 90 + Math.random() * (h - 180);
+      this.entities.push(this.createEntity('tissue', x, y, { state: 'healthy', mhc1Level: 1.0, stressSignal: 0 }));
+    }
+    this.log(`정상 숙주 조직세포 ${count}개가 배치되었습니다 (정상 MHC-I 억제신호 발현 중).`);
+  }
+
+  spawnNaiveCells() {
+    const w = this.canvas.width || 800, h = this.canvas.height || 500;
+    const rx = () => 55 + Math.random() * (w - 110);
+    const ry = () => 55 + Math.random() * (h - 110);
+
+    this.entities.push(this.createEntity('apc', rx(), ry()));
+    this.entities.push(this.createEntity('th', rx(), ry()));
+    this.entities.push(this.createEntity('bcell', rx(), ry()));
+    this.entities.push(this.createEntity('tc', rx(), ry()));
+    this.entities.push(this.createEntity('macrophage', rx(), ry()));
+    this.entities.push(this.createEntity('nk', rx(), ry()));
+    this.log('미성숙 면역세포군(APC, CD4+ Th, B세포, CD8+ Tc, 대식세포, NK세포)이 충원되었습니다.');
+  }
+
+  createEntity(kind, x, y, extra = {}) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = (kind === 'igm' || kind === 'igg') ? 95 : (kind === 'toxin' ? 38 : 16);
+    return {
+      id: Math.random().toString(36).slice(2),
+      kind, x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: (kind === 'igm' || kind === 'igg') ? 9 : (kind === 'toxin' ? 11 : (kind === 'macrophage' || kind === 'apc' ? 24 : 20)),
+      antigen: extra.antigen || null,      // 병원체 종류 ('virus' | 'bacteria' | 'toxin' | 'tumor')
+      state: extra.state || 'naive',       // naive, processing, mature, mhc2_loaded, active, plasma_igm, plasma_igg, memory, infected
+      timer: extra.timer || 0,
+      life: extra.life || 999,
+      neutralized: false,                  // 바이러스/독소 항체 중화 여부
+      opsonized: false,                    // 세균 항체 옵소닌화 여부
+      mhc1Level: extra.mhc1Level ?? 1.0,   // NK세포 판별용 정상 MHC-I 발현도 (0~1)
+      stressSignal: extra.stressSignal ?? 0, // NK세포 판별용 스트레스 리간드 (0~1)
+      memoryEligible: false                // 항원 제거 완수 + 사이토카인 조건 충족 여부
+    };
+  }
+
+  spawnPathogen(agKey) {
+    const w = this.canvas.width || 800, h = this.canvas.height || 500;
+    const edge = Math.floor(Math.random() * 4);
+    let x = 35, y = 35;
+    if (edge === 0) { x = Math.random() * w; y = 30; }
+    else if (edge === 1) { x = w - 30; y = Math.random() * h; }
+    else if (edge === 2) { x = Math.random() * w; y = h - 30; }
+    else { x = 30; y = Math.random() * h; }
+
+    if (agKey === 'tumor') {
+      const missingSelf = Math.random() < 0.5;
+      const t = this.createEntity('tumor', x, y, {
+        antigen: 'tumor',
+        state: 'tumor',
+        mhc1Level: missingSelf ? 0.15 : 0.85,
+        stressSignal: 0.9
+      });
+      this.entities.push(t);
+      this.log(`⚠️ [Ag-D] 종양 변이세포 출현! (MHC-I 발현도: ${Math.round(t.mhc1Level*100)}%, 스트레스 신호: 높음)`, 'warn');
+    } else {
+      const p = this.createEntity(agKey, x, y, { antigen: agKey, state: 'free' });
+      this.entities.push(p);
+      this.log(`⚠️ [${ANTIGENS[agKey].id}] ${ANTIGENS[agKey].name} 침입!`);
+    }
+  }
+
+  spawnTumor() { this.spawnPathogen('tumor'); }
+
+  toggleWave() {
+    this.autoWave = !this.autoWave;
+    document.getElementById('waveBtn').textContent = `🌊 자동침입: ${this.autoWave ? 'ON' : 'OFF'}`;
+  }
+
+  bindInput() {
+    const getPos = (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const cx = e.touches ? e.touches[0].clientX : e.clientX;
+      const cy = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: cx - rect.left, y: cy - rect.top };
+    };
+
+    const onDown = (e) => {
+      const pos = getPos(e);
+      for (let i = this.entities.length - 1; i >= 0; i--) {
+        const ent = this.entities[i];
+        if (Math.hypot(ent.x - pos.x, ent.y - pos.y) <= ent.r + 8) {
+          this.selected = ent;
+          this.updateInspector(ent);
+          if (['apc','th','bcell','tc','macrophage','nk'].includes(ent.kind)) {
+            this.dragging = ent;
+          }
+          break;
+        }
+      }
+    };
+
+    const onMove = (e) => {
+      if (!this.dragging) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      this.dragging.x = pos.x;
+      this.dragging.y = pos.y;
+      this.dragging.vx = 0;
+      this.dragging.vy = 0;
+    };
+
+    const onUp = () => {
+      if (this.dragging) {
+        this.checkInteraction(this.dragging);
+        const a = Math.random() * Math.PI * 2;
+        this.dragging.vx = Math.cos(a) * 16;
+        this.dragging.vy = Math.sin(a) * 16;
+        this.dragging = null;
+      }
+    };
+
+    this.canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    this.canvas.addEventListener('touchstart', onDown, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+  }
+
+  checkInteraction(actor) {
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const target = this.entities[i];
+      if (target === actor) continue;
+      const dist = Math.hypot(actor.x - target.x, actor.y - target.y);
+      if (dist > actor.r + target.r + 12) continue;
+
+      const isPathogen = ['virus','bacteria','toxin'].includes(target.kind);
+
+      // 1. 수지상세포(APC) 항원 포식 -> MHC-II 및 MHC-I 교차제시(Cross-presentation) 준비
+      if (actor.kind === 'apc' && isPathogen) {
+        actor.antigen = target.antigen;
+        actor.state = 'processing';
+        actor.timer = 1.5;
+        this.entities.splice(i, 1);
+        this.spawnParticles(actor.x, actor.y, ANTIGENS[actor.antigen].color, 10);
+        this.addFloatText(actor.x, actor.y - 25, `항원 가공 중 (MHC-II + MHC-I 교차제시)`, '#ff9100');
+        this.log(`수지상세포가 [${ANTIGENS[actor.antigen].id}] 항원을 포식하여 MHC-II 및 MHC-I 교차제시를 준비합니다.`);
+        return;
+      }
+
+      // 2. 성숙 APC(MHC-II) <-> 미성숙 보조 T세포(Naive CD4+ Th) 활성화 (Signal 1 + Signal 2)
+      if ((actor.kind === 'apc' && target.kind === 'th') || (actor.kind === 'th' && target.kind === 'apc')) {
+        const apc = actor.kind === 'apc' ? actor : target;
+        const th = actor.kind === 'th' ? actor : target;
+        if (apc.state !== 'mature') {
+          this.addFloatText(apc.x, apc.y - 25, 'MHC-II / B7 공동자극 성숙 미완료!', '#ff5252');
+          return;
+        }
+        if (th.state === 'naive') {
+          th.antigen = apc.antigen;
+          th.state = 'active';
+          th.timer = 24;
+          th.memoryEligible = false;
+          this.markStep('st2');
+          this.spawnParticles(th.x, th.y, '#b388ff', 16);
+          this.addFloatText(th.x, th.y - 28, `Signal 1+2! [${ANTIGENS[th.antigen].id}] 활성 Th`, '#b388ff');
+          this.log(`✅ 성숙 APC의 MHC-II + B7 신호로 [${ANTIGENS[th.antigen].id}] 펩타이드 특이적 CD4+ Th가 활성화되었습니다!`);
+
+          // 클론 증식
+          const cloneTh = this.createEntity('th', th.x + 24, th.y + 14, { antigen: th.antigen, state: 'active', timer: 24 });
+          this.entities.push(cloneTh);
+          return;
+        }
+      }
+
+      // 3. 성숙 APC(MHC-I 교차제시) + 활성 Th(IL-2) -> 미성숙 세포독성 T세포(Naive CD8+ Tc) 프라이밍
+      if ((actor.kind === 'apc' && target.kind === 'tc') || (actor.kind === 'tc' && target.kind === 'apc')) {
+        const apc = actor.kind === 'apc' ? actor : target;
+        const tc = actor.kind === 'tc' ? actor : target;
+        if (apc.state !== 'mature') {
+          this.addFloatText(apc.x, apc.y - 25, 'APC MHC-I 교차제시 준비 중!', '#ff5252');
+          return;
+        }
+        if (tc.state === 'naive') {
+          const helperTh = this.entities.find(e => e.kind === 'th' && (e.state === 'active' || e.state === 'memory') && e.antigen === apc.antigen);
+          if (!helperTh) {
+            this.addFloatText(tc.x, tc.y - 28, `⚠️ [${ANTIGENS[apc.antigen].id}] 활성 Th의 IL-2 도움 필요!`, '#ff9100');
+            this.log(`⚠️ CD8+ Tc세포는 성숙 APC의 MHC-I 교차제시와 함께 [${ANTIGENS[apc.antigen].id}] 활성 Th의 IL-2 신호가 필요합니다.`, 'warn');
+            return;
+          }
+          tc.antigen = apc.antigen;
+          tc.state = 'active';
+          tc.timer = 24;
+          tc.memoryEligible = false;
+          this.markStep('st5');
+          this.spawnParticles(tc.x, tc.y, '#ff5252', 16);
+          this.addFloatText(tc.x, tc.y - 28, `MHC-I 교차제시 + IL-2 → CTL 활성화!`, '#ff5252');
+          this.log(`✅ 수지상세포의 MHC-I 교차제시와 Th의 IL-2 신호로 [${ANTIGENS[tc.antigen].id}] 킬러 T세포(CTL)가 활성화되었습니다!`);
+          return;
+        }
+      }
+
+      // 4. B세포(미감작 또는 기억 B세포)가 항원을 BCR로 포획해 내포 후 MHC-II로 제시
+      if (actor.kind === 'bcell' && isPathogen) {
+        if (actor.state === 'naive') {
+          actor.antigen = target.antigen;
+          actor.state = 'mhc2_loaded';
+          this.entities.splice(i, 1);
+          this.spawnParticles(actor.x, actor.y, ANTIGENS[actor.antigen].color, 10);
+          this.addFloatText(actor.x, actor.y - 25, `BCR 포획 → MHC-II 제시 (${ANTIGENS[actor.antigen].id})`, '#00e5ff');
+          this.log(`B세포가 [${ANTIGENS[actor.antigen].id}] 항원을 BCR로 포획·분해하여 펩타이드를 MHC-II에 제시합니다. (이제 Th의 도움이 필요합니다)`);
+          return;
+        }
+        if (actor.state === 'memory') {
+          if (actor.antigen !== target.antigen) {
+            this.addFloatText(actor.x, actor.y - 25, `❌ BCR 항원 불일치 (${ANTIGENS[actor.antigen].id} 전용)`, '#ff5252');
+            return;
+          }
+          // 수정된 원리: 기억 B세포도 단백질 항원에서는 항원을 포획해 MHC-II를 제시한 뒤 활성 Th와 상호작용해야 함!
+          actor.state = 'memory_mhc2';
+          this.entities.splice(i, 1);
+          this.spawnParticles(actor.x, actor.y, '#ffd740', 14);
+          this.addFloatText(actor.x, actor.y - 28, `기억B 항원포획 → MHC-II 제시! (Th 접촉 필요)`, '#ffd740');
+          this.log(`🌟 [${ANTIGENS[actor.antigen].id}] 기억 B세포가 항원을 포획해 MHC-II를 발현했습니다. 활성 Th와 접촉시켜 2차 반응을 개시하세요!`, 'mem');
+          return;
+        }
+      }
+
+      // 5. 연결 인식(Linked Recognition): MHC-II 제시 B세포(1차 또는 기억B) <-> 동일 병원체 유래 펩타이드 특이적 Th세포
+      if ((actor.kind === 'bcell' && target.kind === 'th') || (actor.kind === 'th' && target.kind === 'bcell')) {
+        const b = actor.kind === 'bcell' ? actor : target;
+        const th = actor.kind === 'th' ? actor : target;
+
+        if ((b.state === 'mhc2_loaded' || b.state === 'memory_mhc2') && (th.state === 'active' || th.state === 'memory')) {
+          if (b.antigen !== th.antigen) {
+            this.addFloatText(b.x, b.y - 28, `❌ 연결 인식 실패 (다른 병원체 유래 펩타이드)`, '#ff5252');
+            this.log(`❌ 연결 인식(Linked Recognition) 실패: B세포가 제시한 MHC-II 펩타이드(${ANTIGENS[b.antigen].id})와 Th세포(${ANTIGENS[th.antigen].id})의 특이성이 다릅니다.`, 'warn');
+            return;
+          }
+
+          if (th.state === 'memory') {
+            th.state = 'active'; th.timer = 24;
+            this.markStep('st6');
+            this.log(`⚡ [${ANTIGENS[th.antigen].id}] 기억 Th세포가 2차 면역 반응으로 즉시 재활성화되었습니다!`, 'mem');
+          }
+
+          const isSecondary = (b.state === 'memory_mhc2');
+          this.markStep('st3');
+          this.markStep('st4');
+
+          if (isSecondary) {
+            // 2차 면역 반응: Th의 CD40L-CD40 도움 후 다수의 IgG 분비 형질세포 + 추가 기억 B세포 폭발적 분화
+            b.state = 'plasma_igg';
+            b.timer = 28;
+            this.markStep('st6');
+            this.spawnParticles(b.x, b.y, '#ffd740', 22);
+            this.addFloatText(b.x, b.y - 30, `⚡ 2차 면역! 고친화도 IgG 형질세포 대량 분화`, '#ffd740');
+            this.log(`⚡ [2차 면역 완성] 기억 B세포가 Th의 CD40L-CD40 신호를 받아 다수의 IgG 형질세포와 기억 B세포로 폭발 분화했습니다!`, 'mem');
+            this.entities.push(
+              this.createEntity('bcell', b.x + 24, b.y + 12, { antigen: b.antigen, state: 'plasma_igg', timer: 28 }),
+              this.createEntity('bcell', b.x - 24, b.y - 12, { antigen: b.antigen, state: 'memory' })
+            );
+          } else {
+            // 1차 면역 반응: 먼저 IgM 분비 형질세포로 분화 + 기억 B세포 생성
+            b.state = 'plasma_igm';
+            b.timer = 26;
+            this.spawnParticles(b.x, b.y, '#00e5ff', 18);
+            this.addFloatText(b.x, b.y - 28, `CD40L 결합! 1차 IgM 형질세포 + 기억B 분화`, '#00e5ff');
+            this.log(`✅ 연결 인식(CD40-CD40L) 성립! 1차 반응으로 IgM 형질세포가 분화하며, Th 지속 자극 시 IgG로 클래스 전환됩니다.`);
+            this.entities.push(this.createEntity('bcell', b.x + 25, b.y - 18, { antigen: b.antigen, state: 'memory' }));
+          }
+          return;
+        }
+
+        // 클래스 전환(Class Switching): 이미 IgM을 분비 중인 1차 형질세포에 활성 Th가 추가 사이토카인 신호를 주면 IgG로 전환
+        if (b.state === 'plasma_igm' && th.state === 'active' && b.antigen === th.antigen) {
+          b.state = 'plasma_igg';
+          b.timer = 26;
+          this.spawnParticles(b.x, b.y, '#00bfa5', 16);
+          this.addFloatText(b.x, b.y - 28, `🔄 클래스 전환! IgM → IgG 항체 전환`, '#00bfa5');
+          this.log(`🔄 활성 Th의 사이토카인 신호로 [${ANTIGENS[b.antigen].id}] 형질세포가 IgM에서 IgG 분비로 클래스 전환(Class Switching)했습니다!`);
+          return;
+        }
+      }
+
+      // 6. 활성 CTL(CD8+ Tc)의 감염 숙주세포 / 종양세포 표적 살상 (세포자멸사 유도 -> 제거)
+      if (actor.kind === 'tc' && (target.state === 'infected' || target.kind === 'tumor')) {
+        const targetAg = target.antigen;
+        if (actor.state === 'memory' && actor.antigen === targetAg) {
+          actor.state = 'active'; actor.timer = 22;
+          this.markStep('st6');
+        }
+        if (actor.state !== 'active') {
+          this.addFloatText(actor.x, actor.y - 28, `⚠️ 먼저 성숙 APC(MHC-I) + IL-2로 활성화 필요!`, '#ff9100');
+          return;
+        }
+        if (actor.antigen !== targetAg) {
+          this.addFloatText(actor.x, actor.y - 25, `❌ MHC-I 제시 펩타이드 불일치!`, '#ff5252');
+          return;
+        }
+
+        // 수정된 원리: 감염된 숙주세포는 정상으로 돌아가지 않고 세포자멸사(Apoptosis)로 완전히 제거됨
+        this.entities.splice(i, 1);
+        actor.memoryEligible = true; // 실제 항원 제거 완수 시 기억세포 분화 자격 획득
+        // 동일 항원 활성 Th에게도 제거 완수 신호 전달
+        this.entities.forEach(e => { if (e.kind === 'th' && e.state === 'active' && e.antigen === targetAg) e.memoryEligible = true; });
+
+        this.markStep('st5');
+        this.spawnParticles(target.x, target.y, '#ff5252', 22);
+        this.addFloatText(target.x, target.y - 25, `퍼포린·그랜자임 → 세포자멸사(사멸 제거)`, '#ff5252');
+        this.log(`💥 [${ANTIGENS[targetAg].id}] CTL이 표적 세포의 세포자멸사(Apoptosis)를 유도하여 완전히 제거했습니다.`);
+        return;
+      }
+
+      // 7. 자연살해세포(NK세포): 정상 MHC-I 억제 신호 소실(Missing-Self) 및 스트레스 활성 신호 균형 판별
+      if (actor.kind === 'nk' && (target.kind === 'tissue' || target.kind === 'tumor')) {
+        // 억제 신호(mhc1Level)와 활성 신호(stressSignal)의 균형 계산
+        const netActivation = target.stressSignal - target.mhc1Level;
+        if (netActivation > 0.1) {
+          this.entities.splice(i, 1);
+          this.markStep('st6');
+          this.spawnParticles(target.x, target.y, '#69f0ae', 18);
+          this.addFloatText(target.x, target.y - 25, `NK세포: MHC-I 감소·스트레스 우세 → 살상!`, '#69f0ae');
+          this.log(`🛡️ NK세포 판별: 표적 세포의 정상 MHC-I 억제 신호(${Math.round(target.mhc1Level*100)}%)보다 스트레스 활성 신호(${Math.round(target.stressSignal*100)}%)가 우세하여 제거했습니다.`);
+        } else {
+          this.addFloatText(target.x, target.y - 25, `NK세포 공격 억제 (정상 MHC-I 억제신호 우세)`, '#8ba3c7');
+          this.log(`ℹ️ NK세포 판별: 표적 세포 표면의 정상 MHC-I 억제 신호(${Math.round(target.mhc1Level*100)}%)가 충분해 공격이 억제되었습니다.`);
+        }
+        return;
+      }
+
+      // 8. 대식세포(Macrophage): 병원체 직접 탐식 (항체 옵소닌화 시 2배 빠른 초고속 탐식)
+      if (actor.kind === 'macrophage' && isPathogen) {
+        const ag = target.antigen;
+        const wasOpsonized = target.opsonized;
+        this.entities.splice(i, 1);
+        this.entities.forEach(e => { if (e.kind === 'th' && e.state === 'active' && e.antigen === ag) e.memoryEligible = true; });
+        this.spawnParticles(actor.x, actor.y, '#69f0ae', wasOpsonized ? 18 : 10);
+        this.addFloatText(actor.x, actor.y - 25, wasOpsonized ? `Fc 수용체 결합 → 옵소닌화 고속 탐식!` : `대식세포 일반 탐식`, '#69f0ae');
+        this.log(wasOpsonized
+          ? `🧹 대식세포가 Fc 수용체로 항체 옵소닌화된 [${ANTIGENS[ag].id}] 세균을 초고속 탐식·분해했습니다!`
+          : `🧹 대식세포가 [${ANTIGENS[ag].id}] 병원체를 탐식·분해했습니다.`);
+        return;
+      }
+    }
+  }
+
+  update(dt) {
+    if (this.autoWave) {
+      this.waveTimer -= dt;
+      if (this.waveTimer <= 0) {
+        const pool = ['virus', 'bacteria', 'toxin', 'tumor'];
+        this.spawnPathogen(pool[Math.floor(Math.random() * pool.length)]);
+        this.waveTimer = 10.5;
+      }
+    }
+
+    const w = this.canvas.width, h = this.canvas.height;
+
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const e = this.entities[i];
+
+      if (e !== this.dragging && e.kind !== 'tissue') {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x < e.r + 10) { e.x = e.r + 10; e.vx = Math.abs(e.vx); }
+        if (e.x > w - e.r - 10) { e.x = w - e.r - 10; e.vx = -Math.abs(e.vx); }
+        if (e.y < e.r + 10) { e.y = e.r + 10; e.vy = Math.abs(e.vy); }
+        if (e.y > h - e.r - 10) { e.y = h - e.r - 10; e.vy = -Math.abs(e.vy); }
+      }
+
+      // APC 항원 가공 완료 -> MHC-II 및 MHC-I 교차제시 성숙
+      if (e.kind === 'apc' && e.state === 'processing') {
+        e.timer -= dt;
+        if (e.timer <= 0) {
+          e.state = 'mature';
+          this.markStep('st1');
+          this.addFloatText(e.x, e.y - 25, `APC 성숙 완료 (MHC-II & MHC-I 교차제시)`, '#ff9100');
+          this.log(`✅ 수지상세포가 [${ANTIGENS[e.antigen].id}] 항원의 MHC-II 및 MHC-I 교차제시 준비를 마쳤습니다.`);
+        }
+      }
+
+      // 형질세포: IgM(1차) 또는 IgG(클래스 전환 후) 분비
+      if (e.kind === 'bcell' && (e.state === 'plasma_igm' || e.state === 'plasma_igg')) {
+        e.timer -= dt;
+        const abKind = e.state === 'plasma_igm' ? 'igm' : 'igg';
+        if (Math.random() < dt * 1.5) {
+          this.entities.push(this.createEntity(abKind, e.x, e.y, { antigen: e.antigen, life: 15 }));
+        }
+        if (e.timer <= 0) {
+          this.entities.splice(i, 1);
+          continue;
+        }
+      }
+
+      // 활성 Th / Tc 기억세포 전환 조건: 단순 시간 경과가 아니라 '항원 제거 완수(memoryEligible) + 동일 항원 잔존량 감소(수축기 진입)' 조건 충족 시 전환
+      if ((e.kind === 'th' || e.kind === 'tc') && e.state === 'active') {
+        e.timer -= dt;
+        const remainingTargets = this.entities.filter(t => t.antigen === e.antigen && ['virus','bacteria','toxin','tumor','tissue'].includes(t.kind)).length;
+        if (e.timer <= 0) {
+          if (e.memoryEligible && remainingTargets === 0) {
+            e.state = 'memory';
+            this.markStep('st6');
+            this.log(`🌟 [${ANTIGENS[e.antigen].id}] 항원 제거 완수 및 IL-7/IL-15 생존 신호로 기억 ${e.kind.toUpperCase()}세포가 형성되었습니다!`, 'mem');
+          } else {
+            // 항원 자극 없이 소진된 효과기 T세포는 수축기 세포사멸(AICD)로 소멸
+            this.entities.splice(i, 1);
+            this.log(`ℹ️ 항원 제거 자극을 완수하지 못한 효과기 ${e.kind.toUpperCase()}세포가 수축기 세포사멸(AICD)로 소멸했습니다.`);
+          }
+          continue;
+        }
+      }
+
+      // 항체(IgM / IgG) 작동 기전: 병원체를 즉시 파괴하지 않고 '중화(Neutralization)' 또는 '옵소닌화(Opsonization)' 수행!
+      if (e.kind === 'igm' || e.kind === 'igg') {
+        e.life -= dt;
+        if (e.life <= 0) { this.entities.splice(i, 1); continue; }
+
+        let nearest = null, minDist = 260;
+        for (const t of this.entities) {
+          if (['virus','bacteria','toxin'].includes(t.kind) && t.antigen === e.antigen && !t.neutralized && !t.opsonized) {
+            const d = Math.hypot(t.x - e.x, t.y - e.y);
+            if (d < minDist) { minDist = d; nearest = t; }
+          }
+        }
+        if (nearest) {
+          const ang = Math.atan2(nearest.y - e.y, nearest.x - e.x);
+          e.vx = Math.cos(ang) * 140;
+          e.vy = Math.sin(ang) * 140;
+          if (minDist < nearest.r + e.r) {
+            if (nearest.kind === 'bacteria') {
+              nearest.opsonized = true;
+              nearest.vx *= 0.4; nearest.vy *= 0.4;
+              this.addFloatText(nearest.x, nearest.y - 20, `${e.kind.toUpperCase()} 옵소닌화! (대식세포로 제거)`, '#00e5ff');
+              this.log(`🛡️ [${ANTIGENS[e.antigen].id}] 세균이 ${e.kind.toUpperCase()}에 의해 옵소닌화되었습니다! 이제 대식세포(MΦ)를 드래그해 탐식시키세요.`);
+            } else {
+              // 바이러스나 외독소는 중화되어 숙주 세포 감염/독성 능력을 상실
+              nearest.neutralized = true;
+              nearest.vx *= 0.25; nearest.vy *= 0.25;
+              this.entities.forEach(c => { if (c.kind === 'th' && c.state === 'active' && c.antigen === e.antigen) c.memoryEligible = true; });
+              this.addFloatText(nearest.x, nearest.y - 20, `${e.kind.toUpperCase()} 중화 완료! (감염력 차단)`, '#00bfa5');
+              this.log(`🛡️ [${ANTIGENS[e.antigen].id}] ${ANTIGENS[nearest.kind].name}이(가) ${e.kind.toUpperCase()} 결합으로 중화(Neutralization)되어 무력화되었습니다!`);
+            }
+            const selfIdx = this.entities.indexOf(e);
+            if (selfIdx !== -1) this.entities.splice(selfIdx, 1);
+            continue;
+          }
+        }
+      }
+
+      // 중화되지 않은 활성 바이러스만 숙주 조직세포를 감염시켜 숙주 표면에 MHC-I 항원을 발현시킴
+      if (e.kind === 'virus' && !e.neutralized) {
+        for (const t of this.entities) {
+          if (t.kind === 'tissue' && t.state === 'healthy' && Math.hypot(t.x - e.x, t.y - e.y) < t.r + e.r) {
+            t.state = 'infected';
+            t.antigen = 'virus';
+            // 바이러스 면역회피 기전으로 정상 MHC-I은 일부 감소하고 스트레스 신호가 증가
+            t.mhc1Level = Math.random() < 0.45 ? 0.25 : 0.75;
+            t.stressSignal = 0.85;
+            this.entities.splice(i, 1);
+            this.addFloatText(t.x, t.y - 28, `⚠️ 숙주세포 감염 → MHC-I 바이러스 항원 제시!`, '#ff5252');
+            this.log(`⚠️ 바이러스가 숙주 조직세포를 감염시켰습니다! 감염된 숙주세포가 표면에 Ag-A MHC-I을 제시합니다.`, 'warn');
+            break;
+          }
+        }
+      }
+
+      // 중화되거나 옵소닌화된 병원체는 서서히 자연 소실(청소)됨
+      if (e.neutralized || e.opsonized) {
+        e.life -= dt * 18;
+        if (e.life <= 0) { this.entities.splice(i, 1); continue; }
+      }
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+      const f = this.floatTexts[i];
+      f.y -= 16 * dt; f.life -= dt;
+      if (f.life <= 0) this.floatTexts.splice(i, 1);
+    }
+
+    this.updateHUD();
+  }
+
+  updateHUD() {
+    const healthyTissue = this.entities.filter(e => e.kind === 'tissue' && e.state === 'healthy').length;
+    const activeAg = this.entities.filter(e => (['virus','bacteria','toxin'].includes(e.kind) && !e.neutralized) || e.kind === 'tumor' || e.state === 'infected').length;
+    const igmCount = this.entities.filter(e => e.kind === 'igm').length;
+    const iggCount = this.entities.filter(e => e.kind === 'igg').length;
+    const memCount = this.entities.filter(e => e.state === 'memory' || e.state === 'memory_mhc2').length;
+
+    document.getElementById('tissueVal').textContent = healthyTissue;
+    document.getElementById('agVal').textContent = activeAg;
+    document.getElementById('abVal').textContent = `${igmCount} / ${iggCount}`;
+    document.getElementById('memVal').textContent = memCount;
+  }
+
+  updateInspector(e) {
+    const box = document.getElementById('inspectorBox');
+    const agBadge = e.antigen
+      ? `<span class="tag" style="background:${ANTIGENS[e.antigen].color}33; color:${ANTIGENS[e.antigen].color}; border:1px solid ${ANTIGENS[e.antigen].color}">${ANTIGENS[e.antigen].id}</span>`
+      : '<span class="tag" style="background:#ffffff18; color:#ccc">미감작 (Naive)</span>';
+
+    const names = {
+      apc: '수지상세포 (MHC-II 제시 & MHC-I 교차제시)',
+      th: '보조 T세포 (CD4+ Helper T)',
+      bcell: e.state.startsWith('plasma') ? '형질세포 (Plasma Cell)' : 'B 림프구 (B Cell)',
+      tc: '세포독성 T세포 (CD8+ CTL)',
+      macrophage: '대식세포 (Macrophage, Fc수용체 보유)',
+      nk: '자연살해세포 (NK Cell, 억제/활성 균형 판별)',
+      tissue: e.state === 'infected' ? '바이러스 감염 숙주세포 (MHC-I 항원 제시)' : '정상 숙주 조직세포 (정상 MHC-I 발현)',
+      virus: e.neutralized ? '중화된 바이러스 입자 (감염력 상실)' : '인플루엔자 바이러스 (MHC 없음)',
+      bacteria: e.opsonized ? '항체 옵소닌화된 세균 (대식세포 표적)' : '황색포도상구균',
+      toxin: e.neutralized ? '중화된 독소 복합체' : '파상풍 외독소',
+      tumor: '종양 변이 세포',
+      igm: '1차 면역 IgM 항체 (5량체 모델)',
+      igg: '클래스 전환된 IgG 항체 (고친화도)'
+    };
+
+    let extraInfo = e.antigen ? ANTIGENS[e.antigen].desc : '아직 특정 항원과 결합하지 않은 미감작 상태입니다.';
+    if (e.kind === 'tissue' || e.kind === 'tumor') {
+      extraInfo += `<br><b>표면 신호:</b> 정상 MHC-I 억제신호 <b>${Math.round(e.mhc1Level*100)}%</b> / 스트레스 활성신호 <b>${Math.round(e.stressSignal*100)}%</b>`;
+    }
+
+    box.innerHTML = `
+      <div style="margin-bottom:4px;"><strong>${names[e.kind] || e.kind}</strong></div>
+      <div style="margin-bottom:5px;">${agBadge} <span class="tag" style="background:#00e5ff22; color:#00e5ff">상태: ${e.state.toUpperCase()}</span></div>
+      <div>${extraInfo}</div>
+    `;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    ctx.strokeStyle = 'rgba(30, 51, 86, 0.25)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < this.canvas.width; x += 45) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.canvas.height); ctx.stroke(); }
+    for (let y = 0; y < this.canvas.height; y += 45) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.canvas.width, y); ctx.stroke(); }
+
+    for (const e of this.entities) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const agColor = e.antigen ? ANTIGENS[e.antigen].color : null;
+
+      // 항체 렌더링 (IgM은 이중 Y형 5량체 상징, IgG는 단일 Y형)
+      if (e.kind === 'igm' || e.kind === 'igg') {
+        ctx.strokeStyle = agColor || '#00e5ff';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.moveTo(0, 7); ctx.lineTo(0, 0); ctx.lineTo(-6, -6);
+        ctx.moveTo(0, 0); ctx.lineTo(6, -6);
+        if (e.kind === 'igm') {
+          ctx.moveTo(0, 3); ctx.lineTo(-7, 6);
+          ctx.moveTo(0, 3); ctx.lineTo(7, 6);
+        }
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      // 기억세포 금색 이중 점선 후광
+      if (e.state === 'memory' || e.state === 'memory_mhc2') {
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffd740';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 중화 또는 옵소닌화된 병원체 표식
+      if (e.neutralized || e.opsonized) {
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = e.opsonized ? '#00e5ff' : '#00bfa5';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      const baseColors = {
+        apc: '#ff9100', th: '#b388ff', bcell: '#00e5ff', tc: '#ff5252',
+        macrophage: '#69f0ae', nk: '#1de9b6',
+        tissue: e.state === 'infected' ? '#ff1744' : '#263859',
+        virus: '#ff5252', bacteria: '#ff9100', toxin: '#e040fb', tumor: '#00bfa5'
+      };
+      const fill = baseColors[e.kind] || '#888';
+
+      ctx.beginPath();
+      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+      ctx.fillStyle = (e.neutralized ? '#444' : fill) + '33';
+      ctx.fill();
+      ctx.lineWidth = (e === this.selected) ? 3.5 : 2;
+      ctx.strokeStyle = (e.state === 'memory' || e.state === 'memory_mhc2') ? '#ffd740' : (e.neutralized ? '#777' : (agColor || fill));
+      ctx.stroke();
+
+      if (agColor && !['virus','bacteria','toxin','tumor'].includes(e.kind)) {
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = agColor + '66';
+        ctx.fill();
+      }
+
+      ctx.fillStyle = e.neutralized ? '#aaa' : '#ffffff';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      let label = e.kind.toUpperCase();
+      if (e.kind === 'bcell') {
+        if (e.state === 'plasma_igm') label = 'PC(IgM)';
+        else if (e.state === 'plasma_igg') label = 'PC(IgG)';
+        else if (e.state.startsWith('memory')) label = 'MEM-B';
+        else label = 'B';
+      }
+      if (e.kind === 'th') label = e.state === 'memory' ? 'MEM-Th' : (e.state === 'active' ? 'Th*' : 'Th');
+      if (e.kind === 'tc') label = e.state === 'memory' ? 'MEM-Tc' : (e.state === 'active' ? 'CTL*' : 'Tc');
+      if (e.kind === 'macrophage') label = 'MΦ';
+      if (e.kind === 'tissue') label = e.state === 'infected' ? 'INF-HOST' : 'HOST';
+      if (['virus','bacteria','toxin','tumor'].includes(e.kind)) label = ANTIGENS[e.antigen].id;
+
+      ctx.fillText(label, 0, -2);
+
+      // 하단 MHC 상태 표시 (바이러스 자체에는 MHC가 표시되지 않고 감염된 숙주세포에만 MHC-I 표시됨)
+      ctx.font = 'bold 7.5px sans-serif';
+      if (e.kind === 'apc' && e.state === 'mature') {
+        ctx.fillStyle = agColor;
+        ctx.fillText(`MHC-I/II`, 0, 10);
+      } else if (e.kind === 'bcell' && (e.state === 'mhc2_loaded' || e.state === 'memory_mhc2')) {
+        ctx.fillStyle = agColor;
+        ctx.fillText(`MHC-II`, 0, 10);
+      } else if ((e.kind === 'tissue' && e.state === 'infected') || e.kind === 'tumor') {
+        ctx.fillStyle = agColor;
+        ctx.fillText(`MHC-I:${ANTIGENS[e.antigen].id}`, 0, 10);
+      } else if (e.opsonized) {
+        ctx.fillStyle = '#00e5ff';
+        ctx.fillText(`OPSONIZED`, 0, 10);
+      } else if (e.neutralized) {
+        ctx.fillStyle = '#00bfa5';
+        ctx.fillText(`NEUTRALIZED`, 0, 10);
+      }
+
+      ctx.restore();
+    }
+
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const f of this.floatTexts) {
+      ctx.globalAlpha = Math.min(1, f.life);
+      ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillStyle = f.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  loop(now) {
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    this.update(dt);
+    this.draw();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+}
+
+const sim = new ImmunoSim();
+</script>
+</body>
+</html>
